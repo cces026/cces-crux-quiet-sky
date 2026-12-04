@@ -428,6 +428,14 @@ function buildLights() {
     lights.push(Object.assign(pos, { th: 0.1 + rnd() * 0.5, size: 0.55 + rnd() * 0.8, col: LCOL[(rnd() * LCOL.length) | 0], ph: rnd() * 10, sp: 0.4 + rnd() * 1.4, rot: rnd() * 0.5, big: false }));
   }
   // 兩盞特別強的（像遠方球場、工地的投光燈正對著這邊），一樣放在開闊的方向
+  // 校園建築後面：看不到燈本身，只有光從屋頂後面透上來（畫在建築之前，所以會被建築擋住下半部）
+  const closed = [];
+  for (let a = Math.ceil(V.az0 - span); a <= V.az0 + span; a++) if (skyline(a) >= OPEN) closed.push(a);
+  const m = Math.min(4, Math.round(closed.length / 20));
+  for (let i = 0; i < m; i++) {
+    const az = closed[Math.floor((i + 0.5) / m * closed.length)];
+    lights.push(Object.assign(at(az, -1.5), { th: 0.15 + rnd() * 0.35, size: 0.9 + rnd() * 0.6, col: LCOL[(rnd() * LCOL.length) | 0], ph: rnd() * 10, sp: 0.3 + rnd() * 0.6, rot: 0, big: false, behind: true }));
+  }
   const BIG = [[0.3, [255, 222, 172], 0.32], [0.75, [238, 243, 255], 0.48]];
   (open.length < 40 ? BIG.slice(1) : BIG).forEach(   // 開闊的方向太窄（例如夏夜銀河場景）就只放一盞，免得擠成一團
 ([f, col, th]) => {
@@ -443,6 +451,7 @@ function drawLightCores(t) {
   ctx.globalCompositeOperation = 'lighter';
   for (const lt of lights) {
     const a = lightLevel(lt, t); if (a < 0.01) continue;
+    if (lt.behind) { const hs = H * 0.9 * lt.size * (0.75 + 0.25 * a); ctx.globalAlpha = clamp(a * 0.65); ctx.drawImage(haloSprite(lt.col), lt.x - hs / 2, lt.y - hs / 2, hs, hs); continue; }
     const d = s * (lt.big ? 70 : 26) * lt.size; ctx.globalAlpha = clamp(a); ctx.drawImage(glowSprite([255, 250, 240]), lt.x - d / 2, lt.y - d / 2, d, d);
   }
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
@@ -450,6 +459,7 @@ function drawLightCores(t) {
 function drawGlare(t) {
   ctx.globalCompositeOperation = 'lighter';
   for (const lt of lights) {
+    if (lt.behind) continue;                               // 建築後面的燈看不到本體，沒有眩光
     const a = lightLevel(lt, t); if (a < 0.01) continue;
     const hs = H * (lt.big ? 2.4 : 0.46) * lt.size * (0.75 + 0.25 * a);
     ctx.globalAlpha = clamp(a * (lt.big ? 0.7 : 0.5)); ctx.drawImage(haloSprite(lt.col), lt.x - hs / 2, lt.y - hs / 2, hs, hs);
