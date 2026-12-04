@@ -416,14 +416,23 @@ function burstSprite(c) {
 }
 function buildLights() {
   const rnd = mulberry32(4242 + SC.az0); lights = [];
-  const n = 12, span = V.half * 0.95;
+  // 燈只放在地平線開闊的方向（遠方的山稜、樹梢，地平線高度 < 7°），不放在學校建築和近處的大樹上；燈就貼在那個方向的地平線上
+  const span = V.half * 0.95, OPEN = 7, open = [];
+  for (let a = Math.ceil(V.az0 - span); a <= V.az0 + span; a++) if (skyline(a) < OPEN) open.push(a);
+  if (!open.length) return;
+  const at = (az, lift) => ({ x: px(az), y: py(skyline(az) + lift) });
+  const n = Math.max(4, Math.min(12, Math.round(open.length / 4)));
   for (let i = 0; i < n; i++) {
-    const az = V.az0 - span + (i + 0.5 + (rnd() - 0.5) * 0.9) / n * 2 * span, alt = refr(0.3 + rnd() * 2.0);
-    lights.push({ x: px(az), y: py(alt), th: 0.1 + rnd() * 0.5, size: 0.55 + rnd() * 0.8, col: LCOL[(rnd() * LCOL.length) | 0], ph: rnd() * 10, sp: 0.4 + rnd() * 1.4, rot: rnd() * 0.5, big: false });
+    const k = Math.min(open.length - 1, Math.max(0, Math.floor((i + 0.5 + (rnd() - 0.5) * 0.8) / n * open.length)));
+    const pos = at(open[k], 0.15 + rnd() * 0.6);
+    lights.push(Object.assign(pos, { th: 0.1 + rnd() * 0.5, size: 0.55 + rnd() * 0.8, col: LCOL[(rnd() * LCOL.length) | 0], ph: rnd() * 10, sp: 0.4 + rnd() * 1.4, rot: rnd() * 0.5, big: false }));
   }
-  // 兩盞特別強的（像遠方球場、工地的投光燈正對著這邊）
-  [[-0.32, [255, 222, 172], 0.32], [0.45, [238, 243, 255], 0.48]].forEach(([f, col, th]) => {
-    const az = V.az0 + f * V.half; lights.push({ x: px(az), y: py(refr(1.0 + rnd() * 0.8)), th, size: 1, col, ph: rnd() * 10, sp: 0.25, rot: rnd() * 0.5, big: true });
+  // 兩盞特別強的（像遠方球場、工地的投光燈正對著這邊），一樣放在開闊的方向
+  const BIG = [[0.3, [255, 222, 172], 0.32], [0.75, [238, 243, 255], 0.48]];
+  (open.length < 40 ? BIG.slice(1) : BIG).forEach(   // 開闊的方向太窄（例如夏夜銀河場景）就只放一盞，免得擠成一團
+([f, col, th]) => {
+    const pos = at(open[Math.round(f * (open.length - 1))], 0.3 + rnd() * 0.4);
+    lights.push(Object.assign(pos, { th, size: 1, col, ph: rnd() * 10, sp: 0.25, rot: rnd() * 0.5, big: true }));
   });
 }
 function lightLevel(lt, t) {
@@ -497,7 +506,8 @@ function micErrorText(e) {
 function setNoSignal(msg) { noSignal = !!msg; $('warn').style.display = msg ? 'block' : 'none'; if (msg) $('warnText').textContent = msg + ' 現在的星空不代表教室很安靜。'; }
 
 // ───────────────────────── 狀態：光害 P（慢）與畫面亮度 L（快） ─────────────────────────
-let debt = 0, adapt = 0, P = 0, L = 0, nFast = 0, nGlow = 0, streak = 0, best = 0, meteorsSeen = 0, NELM = 7.35, running = false, spaceDown = false, calibrating = false, paused = false;
+const START_P = 0.5;                                     // 一開始的天空：第 7 級（郊區與城市交界），安靜下來才慢慢變暗
+let debt = 0, adapt = 0, P = START_P, L = START_P, nFast = 0, nGlow = 0, streak = 0, best = 0, meteorsSeen = 0, NELM = 7.35, running = false, spaceDown = false, calibrating = false, paused = false;
 const forceP = Q.has('p') ? clamp(+Q.get('p')) : null;
 if (Q.has('streak')) streak = +Q.get('streak') || 0;
 function thresholds() { const floor = S.floor == null ? -62 : S.floor; const q = floor + 7 + (S.tol - 5) * 3; return { floor, q, range: 20 }; }
@@ -1158,7 +1168,7 @@ async function begin(useMic) {
     try { await startMic(); }
     catch (e) { $('err').textContent = micErrorText(e); $('err').style.display = 'block'; return; }
   } else { mode = 'demo'; document.body.classList.add('demo'); }
-  $('start').style.display = 'none'; closeDex(); running = true; streak = Q.has('streak') ? +Q.get('streak') || 0 : 0; best = 0; meteorsSeen = 0; milestones = {}; P = 0;
+  $('start').style.display = 'none'; closeDex(); running = true; streak = Q.has('streak') ? +Q.get('streak') || 0 : 0; best = 0; meteorsSeen = 0; milestones = {}; P = START_P; L = START_P;
   onStreakReset(); refreshDexLine();
   keepAwake();
   if (mode === 'mic') {                                   // 校準過就沿用，不用每次重開都重調
