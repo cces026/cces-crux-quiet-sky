@@ -31,6 +31,13 @@ canvas#sky{position:fixed;inset:0;width:100vw;height:100vh;display:block}
 #warn button{margin-top:1vh}
 body.hidehud #hud,body.hidehud #caption,body.hidehud #meter,body.hidehud #lesson,body.hidehud #toast{opacity:0!important}
 #dexline{font-size:1.6vh;margin-top:.5vh;color:var(--gold);opacity:.9}
+#dots i.here{outline:2px solid #fff;outline-offset:2px}
+#here{font-size:1.75vh;margin-top:.5vh;color:#ffe2b8}
+#pause{position:fixed;inset:0;z-index:9;display:none;align-items:center;justify-content:center;flex-direction:column;background:rgba(2,4,10,.35);pointer-events:none;text-shadow:0 2px 8px rgba(0,0,0,.9)}
+body.paused #pause{display:flex}
+#pause .big{font-size:9vh;font-weight:900;letter-spacing:.3em;color:#fff}
+#pause .sub{font-size:2.4vh;color:var(--ink);opacity:.8;margin-top:1.2vh}
+#saved{font-size:14px;line-height:1.6;color:var(--gold);margin-top:12px}
 #toast.gold{color:#ffd98a;text-shadow:0 0 1.4vh rgba(255,200,90,.6),0 1px 3px rgba(0,0,0,.85)}
 #dex{position:fixed;inset:0;z-index:12;display:none;overflow:auto;background:rgba(3,5,12,.95);padding:3vh 4vw 5vh}
 #dex.open{display:block}
@@ -98,6 +105,7 @@ select option{background:#101626}
   <div id="count">看得到 <b id="nstars">0</b> 顆星</div>
   <div id="stats"></div>
   <div id="dexline"></div>
+  <div id="here"></div>
 </div>
 <div id="caption" class="ui"></div>
 <div id="lesson" class="ui"></div>
@@ -111,15 +119,17 @@ select option{background:#101626}
   <label><span>容忍度</span><input id="rngTol" type="range" min="1" max="9" step="1"></label>
   <div class="ends"><span>很嚴格</span><span>很寬鬆</span></div>
   <label><span>星空恢復</span><select id="selRec"><option value="25">快：25 秒恢復</option><option value="45">中：45 秒恢復</option><option value="90">慢：90 秒恢復</option></select></label>
+  <label><span>車城現況</span><select id="selHere"></select></label>
   <label id="demoRow"><span>模擬音量</span><input id="rngDemo" type="range" min="0" max="100" step="1" value="0"></label>
   <div class="btns">
+    <button id="btnPause">暫停（P）</button>
     <button id="btnCal">重新校準安靜</button>
     <button id="btnReset">計時歸零</button>
     <button id="btnHud">隱藏資訊</button>
     <button id="btnFull">全螢幕</button>
     <button id="btnDex">星空圖鑑</button>
   </div>
-  <div class="keys">音量大越久，光害會停留越久才開始散（最多 45 秒），再照上面的速度恢復。<br>快捷鍵：F 全螢幕 · H 隱藏／顯示資訊 · B 星空圖鑑 · 按住空白鍵＝模擬音量變大（示範用）</div>
+  <div class="keys">音量大越久，光害會停留越久才開始散（最多 45 秒），再照上面的速度恢復。<br>快捷鍵：P 暫停／繼續 · F 全螢幕 · H 隱藏／顯示資訊 · B 星空圖鑑 · 按住空白鍵＝模擬音量變大（示範用）</div>
 </div>
 
 <div id="start">
@@ -133,9 +143,12 @@ select option{background:#101626}
       <button id="btnDex2">星空圖鑑</button>
     </div>
     <div id="err"></div>
+    <div id="saved"></div>
     <div class="note">聲音只在這台電腦上即時換算成音量大小，不錄音、不存檔、不上傳。<br>星空是車城國小南十字天文台往外看的真實地平線與真實星表（耶魯亮星星表），日期時間是真的。銀河照片：ESO/S. Brunier（CC BY 4.0）。</div>
   </div>
 </div>
+
+<div id="pause"><div class="big">暫停</div><div class="sub">星空和計時都停在這裡 · 按 P 或「繼續」接著上課</div></div>
 
 <div id="calib"><div class="msg">校準中：請大家安靜</div><div class="big" id="calN">3</div><div class="sub">量一下教室安靜時的背景聲音</div></div>
 
@@ -490,7 +503,7 @@ function micErrorText(e) {
 function setNoSignal(msg) { noSignal = !!msg; $('warn').style.display = msg ? 'block' : 'none'; if (msg) $('warnText').textContent = msg + ' 現在的星空不代表教室很安靜。'; }
 
 // ───────────────────────── 狀態：光害 P（慢）與畫面亮度 L（快） ─────────────────────────
-let debt = 0, adapt = 0, P = 0, L = 0, nFast = 0, nGlow = 0, streak = 0, best = 0, meteorsSeen = 0, NELM = 7.35, running = false, spaceDown = false, calibrating = false;
+let debt = 0, adapt = 0, P = 0, L = 0, nFast = 0, nGlow = 0, streak = 0, best = 0, meteorsSeen = 0, NELM = 7.35, running = false, spaceDown = false, calibrating = false, paused = false;
 const forceP = Q.has('p') ? clamp(+Q.get('p')) : null;
 if (Q.has('streak')) streak = +Q.get('streak') || 0;
 function thresholds() { const floor = S.floor == null ? -62 : S.floor; const q = floor + 7 + (S.tol - 5) * 3; return { floor, q, range: 20 }; }
@@ -499,6 +512,7 @@ const BCOL = ['', '#7aa7ff', '#8ab0ff', '#9fd0ff', '#a8e6c8', '#e8e59a', '#f0c46
 const bortleOf = n => n >= 7.6 ? 1 : n >= 7.1 ? 2 : n >= 6.6 ? 3 : n >= 6.1 ? 4 : n >= 5.6 ? 5 : n >= 5.1 ? 6 : n >= 4.6 ? 7 : n >= 4.1 ? 8 : 9;
 
 function update(dt, t) {
+  if (paused) return;                                     // 暫停：光害、計時、安靜紀錄都停在原地
   let n = 0;
   if (mode === 'mic' && analyser) {
     const r = readDb(); dbRaw = r.db;
@@ -1067,8 +1081,25 @@ function rebuild() {
 }
 
 $('rngTol').value = S.tol; $('selRec').value = String(S.rec);
-$('rngTol').addEventListener('input', e => { S.tol = +e.target.value; save(); });
-$('selRec').addEventListener('change', e => { S.rec = +e.target.value; save(); });
+$('selHere').innerHTML = '<option value="">未設定</option>' + BORTLE.slice(1).map((nm, i) => `<option value="${i + 1}">第 ${i + 1} 級 · ${nm}</option>`).join('');
+$('selHere').value = S.here ? String(S.here) : '';
+function refreshHere() {
+  dotEls.forEach((d, i) => d.classList.toggle('here', i + 1 === S.here));
+  $('here').textContent = S.here ? `▲ 車城現況：約第 ${S.here} 級（${BORTLE[S.here]}）` : '';
+}
+function showSaved() {
+  $('saved').textContent = `這台電腦記住的設定：容忍度 ${S.tol}・星空恢復 ${S.rec} 秒・安靜校準${S.floor == null ? '尚未做過（開始時會校準一次）' : '已存（開始時直接沿用）'}` + (S.here ? `・車城現況第 ${S.here} 級` : '');
+}
+refreshHere(); showSaved();
+$('selHere').addEventListener('change', e => { S.here = e.target.value ? +e.target.value : null; save(); refreshHere(); showSaved(); });
+function togglePause() {
+  if (!running) return;
+  paused = !paused; document.body.classList.toggle('paused', paused);
+  $('btnPause').textContent = paused ? '繼續（P）' : '暫停（P）';
+}
+$('btnPause').addEventListener('click', togglePause);
+$('rngTol').addEventListener('input', e => { S.tol = +e.target.value; save(); showSaved(); });
+$('selRec').addEventListener('change', e => { S.rec = +e.target.value; save(); showSaved(); });
 $('selScene').addEventListener('change', e => setScene(e.target.value));
 $('btnReset').addEventListener('click', () => { streak = 0; best = 0; meteorsSeen = 0; satsSeen = 0; onStreakReset(); });
 const setHud = on => { S.hud = on; save(); document.body.classList.toggle('hidehud', !on); $('btnHud').textContent = on ? '隱藏資訊' : '顯示資訊'; };
@@ -1082,6 +1113,7 @@ $('warnRetry').addEventListener('click', () => location.reload());
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
   if (e.code === 'Space') { spaceDown = true; e.preventDefault(); }
+  else if (e.key === 'p' || e.key === 'P') togglePause();
   else if (e.key === 'f' || e.key === 'F') toggleFull();
   else if (e.key === 'h' || e.key === 'H') setHud(!S.hud);
   else if (e.key === 'b' || e.key === 'B') { if ($('dex').classList.contains('open')) closeDex(); else openDex(); }
@@ -1108,7 +1140,7 @@ function calibrate() {
       if (el < 3) return setTimeout(tick, 50);
       samples.sort((a, b) => a - b);
       const med = samples.length ? samples[(samples.length / 2) | 0] : -62;
-      if (med > -138) { S.floor = Math.round(med * 10) / 10; save(); }
+      if (med > -138) { S.floor = Math.round(med * 10) / 10; save(); showSaved(); }
       dbS = med; calibrating = false; $('calib').style.display = 'none';
       res();
     };
@@ -1124,7 +1156,10 @@ async function begin(useMic) {
   $('start').style.display = 'none'; closeDex(); running = true; streak = Q.has('streak') ? +Q.get('streak') || 0 : 0; best = 0; meteorsSeen = 0; milestones = {}; P = 0;
   onStreakReset(); refreshDexLine();
   keepAwake();
-  if (mode === 'mic') await calibrate();
+  if (mode === 'mic') {                                   // 校準過就沿用，不用每次重開都重調
+    if (S.floor == null) await calibrate();
+    else { dbS = S.floor; toast('沿用上次的安靜校準；教室狀況不一樣時，按「重新校準安靜」', 6); }
+  }
   toast(mode === 'mic' ? '開始囉！音量越小，星空越美' : '示範模式：拉「模擬音量」或按住空白鍵試試看', 5);
   if (mode === 'demo') document.body.classList.add('showpanel');
 }
