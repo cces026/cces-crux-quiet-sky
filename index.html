@@ -31,8 +31,6 @@ canvas#sky{position:fixed;inset:0;width:100vw;height:100vh;display:block}
 #warn button{margin-top:1vh}
 body.hidehud #hud,body.hidehud #caption,body.hidehud #meter,body.hidehud #lesson,body.hidehud #toast{opacity:0!important}
 #dexline{font-size:1.6vh;margin-top:.5vh;color:var(--gold);opacity:.9}
-#dots i.here{outline:2px solid #fff;outline-offset:2px}
-#here{font-size:1.75vh;margin-top:.5vh;color:#ffe2b8}
 #pause{position:fixed;inset:0;z-index:9;display:none;align-items:center;justify-content:center;flex-direction:column;background:rgba(2,4,10,.35);pointer-events:none;text-shadow:0 2px 8px rgba(0,0,0,.9)}
 #pause .big{font-size:9vh;font-weight:900;letter-spacing:.3em;color:#fff}
 #pause .sub{font-size:2.4vh;color:var(--ink);opacity:.8;margin-top:1.2vh}
@@ -104,7 +102,6 @@ select option{background:#101626}
   <div id="count">看得到 <b id="nstars">0</b> 顆星</div>
   <div id="stats"></div>
   <div id="dexline"></div>
-  <div id="here"></div>
 </div>
 <div id="caption" class="ui"></div>
 <div id="lesson" class="ui"></div>
@@ -118,17 +115,17 @@ select option{background:#101626}
   <label><span>容忍度</span><input id="rngTol" type="range" min="1" max="9" step="1"></label>
   <div class="ends"><span>很嚴格</span><span>很寬鬆</span></div>
   <label><span>星空恢復</span><select id="selRec"><option value="25">快：25 秒恢復</option><option value="45">中：45 秒恢復</option><option value="90">慢：90 秒恢復</option></select></label>
-  <label><span>車城現況</span><select id="selHere"></select></label>
   <label id="demoRow"><span>模擬音量</span><input id="rngDemo" type="range" min="0" max="100" step="1" value="0"></label>
   <div class="btns">
     <button id="btnPause">暫停（P）</button>
+    <button id="btnHome">車城平時夜空（C）</button>
     <button id="btnCal">重新校準安靜</button>
     <button id="btnReset">計時歸零</button>
     <button id="btnHud">隱藏資訊</button>
     <button id="btnFull">全螢幕</button>
     <button id="btnDex">星空圖鑑</button>
   </div>
-  <div class="keys">音量大越久，光害會停留越久才開始散（最多 45 秒），再照上面的速度恢復。<br>快捷鍵：P 暫停／繼續 · F 全螢幕 · H 隱藏／顯示資訊 · B 星空圖鑑 · 按住空白鍵＝模擬音量變大（示範用）</div>
+  <div class="keys">音量大越久，光害會停留越久才開始散（最多 45 秒），再照上面的速度恢復。<br>快捷鍵：P 凍結／繼續 · C 凍結時切換「車城平時晚間的夜空」 · F 全螢幕 · H 隱藏／顯示資訊 · B 星空圖鑑 · 按住空白鍵＝模擬音量變大（示範用）</div>
 </div>
 
 <div id="start">
@@ -907,13 +904,13 @@ function updateHud(t, dt) {
   const b = bortleOf(NELM);
   if (b !== lastB) { $('bortle').textContent = `暗空等級 ${b} · ${BORTLE[b]}`; dotEls.forEach((d, i) => d.classList.toggle('on', i + 1 === b)); lastB = b; }
   $('nstars').textContent = countVisible(NELM).toLocaleString('zh-TW');
-  $('stats').textContent = !running ? '' : (paused ? '⏸ 已凍結 · ' : '') + (debt > 0.5 && P > 0.06 && nFast < 0.3 ? `光害還會停留 ${Math.ceil(debt)} 秒 · ` : '') +
+  $('stats').textContent = !running ? '' : (homeOn ? '車城平時晚間的夜空 · ' : paused ? '⏸ 已凍結 · ' : '') + (debt > 0.5 && P > 0.06 && nFast < 0.3 ? `光害還會停留 ${Math.ceil(debt)} 秒 · ` : '') +
     `安靜 ${fmt(streak)} · 最久 ${fmt(best)} · 流星 ${meteorsSeen}` + (satsSeen ? ` · 衛星 ${satsSeen}` : '');
   const th = thresholds(), lo = th.q - 12, hi = th.q + th.range, v = mode === 'mic' ? clamp((dbS - lo) / (hi - lo)) : mode === 'demo' ? lerp(12 / 32, 1, nFast) * (nFast > 0 ? 1 : 0.2) : 0;
   $('fill').style.width = (v * 100).toFixed(1) + '%'; $('tick').style.left = (12 / (hi - lo) * 100).toFixed(1) + '%';
   $('fill').style.background = nFast > 0.35 ? '#ef7a55' : nFast > 0.02 ? '#f0c46a' : '#7fd6a6';
   $('lesson').style.opacity = P > 0.45 ? 1 : 0;
-  if (running) {
+  if (running && !homeOn) {                                // 車城平時的畫面是示範，不算解鎖圖鑑
     const mw = sstep(4.9, 7.3, NELM);
     if (mw > 0.55 && !milestones.mw) { milestones.mw = 1; unlock('mw', '銀河出現了！'); }
     if (rewardLevel() > 0.5 && !milestones.ecl) {
@@ -1078,22 +1075,32 @@ function rebuild() {
 }
 
 $('rngTol').value = S.tol; $('selRec').value = String(S.rec);
-$('selHere').innerHTML = '<option value="">未設定</option>' + BORTLE.slice(1).map((nm, i) => `<option value="${i + 1}">第 ${i + 1} 級 · ${nm}</option>`).join('');
-$('selHere').value = S.here ? String(S.here) : '';
-function refreshHere() {
-  dotEls.forEach((d, i) => d.classList.toggle('here', i + 1 === S.here));
-  $('here').textContent = S.here ? `▲ 車城現況：約第 ${S.here} 級（${BORTLE[S.here]}）` : '';
-}
 function showSaved() {
-  $('saved').textContent = `這台電腦記住的設定：容忍度 ${S.tol}・星空恢復 ${S.rec} 秒・安靜校準${S.floor == null ? '尚未做過（開始時會校準一次）' : '已存（開始時直接沿用）'}` + (S.here ? `・車城現況第 ${S.here} 級` : '');
+  $('saved').textContent = `這台電腦記住的設定：容忍度 ${S.tol}・星空恢復 ${S.rec} 秒・安靜校準${S.floor == null ? '尚未做過（開始時會校準一次）' : '已存（開始時直接沿用）'}`;
 }
-refreshHere(); showSaved();
-$('selHere').addEventListener('change', e => { S.here = e.target.value ? +e.target.value : null; save(); refreshHere(); showSaved(); });
+showSaved();
+// 車城平時晚間的夜空：老師從八個光害程度裡選的「介於第 3 級鄉間天空與第 4 級之間」（P＝0.15），只在凍結時顯示
+const HOME_P = 0.15;
+let homeOn = false, homeSaved = null;
+function setHome(on) {
+  if (on === homeOn) return;
+  if (on) { homeSaved = { P, L, NELM, adapt }; P = HOME_P; L = HOME_P; adapt = 0; NELM = 7.35 - 5.4 * HOME_P; }
+  else if (homeSaved) { ({ P, L, NELM, adapt } = homeSaved); homeSaved = null; }
+  homeOn = on; cacheL = -1; lastB = 0;
+  $('btnHome').textContent = on ? '回到剛剛的畫面（C）' : '車城平時夜空（C）';
+}
 function togglePause() {
   if (!running) return;
+  if (paused) setHome(false);
   paused = !paused; document.body.classList.toggle('paused', paused);
   $('btnPause').textContent = paused ? '繼續（P）' : '暫停（P）';
 }
+function toggleHome() {
+  if (!running) return;
+  if (!paused) togglePause();                             // 沒凍結就先凍結
+  setHome(!homeOn);
+}
+$('btnHome').addEventListener('click', toggleHome);
 $('btnPause').addEventListener('click', togglePause);
 $('rngTol').addEventListener('input', e => { S.tol = +e.target.value; save(); showSaved(); });
 $('selRec').addEventListener('change', e => { S.rec = +e.target.value; save(); showSaved(); });
@@ -1111,6 +1118,7 @@ addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
   if (e.code === 'Space') { spaceDown = true; e.preventDefault(); }
   else if (e.key === 'p' || e.key === 'P') togglePause();
+  else if (e.key === 'c' || e.key === 'C') toggleHome();
   else if (e.key === 'f' || e.key === 'F') toggleFull();
   else if (e.key === 'h' || e.key === 'H') setHud(!S.hud);
   else if (e.key === 'b' || e.key === 'B') { if ($('dex').classList.contains('open')) closeDex(); else openDex(); }
