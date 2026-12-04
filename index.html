@@ -34,7 +34,6 @@ body.hidehud #hud,body.hidehud #caption,body.hidehud #meter,body.hidehud #lesson
 #dots i.here{outline:2px solid #fff;outline-offset:2px}
 #here{font-size:1.75vh;margin-top:.5vh;color:#ffe2b8}
 #pause{position:fixed;inset:0;z-index:9;display:none;align-items:center;justify-content:center;flex-direction:column;background:rgba(2,4,10,.35);pointer-events:none;text-shadow:0 2px 8px rgba(0,0,0,.9)}
-body.paused #pause{display:flex}
 #pause .big{font-size:9vh;font-weight:900;letter-spacing:.3em;color:#fff}
 #pause .sub{font-size:2.4vh;color:var(--ink);opacity:.8;margin-top:1.2vh}
 #saved{font-size:14px;line-height:1.6;color:var(--gold);margin-top:12px}
@@ -147,8 +146,6 @@ select option{background:#101626}
     <div class="note">聲音只在這台電腦上即時換算成音量大小，不錄音、不存檔、不上傳。<br>星空是車城國小南十字天文台往外看的真實地平線與真實星表（耶魯亮星星表），日期時間是真的。銀河照片：ESO/S. Brunier（CC BY 4.0）。</div>
   </div>
 </div>
-
-<div id="pause"><div class="big">暫停</div><div class="sub">星空和計時都停在這裡 · 按 P 或「繼續」接著上課</div></div>
 
 <div id="calib"><div class="msg">校準中：請大家安靜</div><div class="big" id="calN">3</div><div class="sub">量一下教室安靜時的背景聲音</div></div>
 
@@ -910,7 +907,7 @@ function updateHud(t, dt) {
   const b = bortleOf(NELM);
   if (b !== lastB) { $('bortle').textContent = `暗空等級 ${b} · ${BORTLE[b]}`; dotEls.forEach((d, i) => d.classList.toggle('on', i + 1 === b)); lastB = b; }
   $('nstars').textContent = countVisible(NELM).toLocaleString('zh-TW');
-  $('stats').textContent = !running ? '' : (debt > 0.5 && P > 0.06 && nFast < 0.3 ? `光害還會停留 ${Math.ceil(debt)} 秒 · ` : '') +
+  $('stats').textContent = !running ? '' : (paused ? '⏸ 已凍結 · ' : '') + (debt > 0.5 && P > 0.06 && nFast < 0.3 ? `光害還會停留 ${Math.ceil(debt)} 秒 · ` : '') +
     `安靜 ${fmt(streak)} · 最久 ${fmt(best)} · 流星 ${meteorsSeen}` + (satsSeen ? ` · 衛星 ${satsSeen}` : '');
   const th = thresholds(), lo = th.q - 12, hi = th.q + th.range, v = mode === 'mic' ? clamp((dbS - lo) / (hi - lo)) : mode === 'demo' ? lerp(12 / 32, 1, nFast) * (nFast > 0 ? 1 : 0.2) : 0;
   $('fill').style.width = (v * 100).toFixed(1) + '%'; $('tick').style.left = (12 / (hi - lo) * 100).toFixed(1) + '%';
